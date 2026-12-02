@@ -1,3 +1,4 @@
+from datetime import date, datetime, timedelta, timezone
 import os
 import random
 from flask import (
@@ -18,6 +19,20 @@ app.secret_key = 'pamoja_wealth_circle_secret_key'
 
 WEEKLY_CONTRIBUTION = 510.00
 TOTAL_MEMBERS = 10
+EAT_TZ = timezone(timedelta(hours=3))
+
+
+def get_eat_today():
+  return datetime.now(EAT_TZ).date()
+
+
+def get_current_week_label():
+  today = get_eat_today()
+  monday = today - timedelta(days=today.weekday())
+  sunday = monday + timedelta(days=6)
+  start_str = f"{monday.strftime('%b')} {monday.day}"
+  end_str = f"{sunday.strftime('%b')} {sunday.day}"
+  return f'Week of {start_str} - {end_str}, {sunday.year}'
 
 
 class PostgresWrapper:
@@ -167,21 +182,27 @@ def init_db():
 
 def seed_preplanned_schedule(db):
   db.execute('DELETE FROM payout_schedule')
+  today = get_eat_today()
 
   preplanned_schedule = [
-      (1, 'Vivian Nyaga', 'Sunday, Nov 1, 2026', 'completed'),
-      (2, 'Purity Gicovi', 'Sunday, Nov 8, 2026', 'completed'),
-      (3, 'Mukiti Ann', 'Sunday, Nov 15, 2026', 'completed'),
-      (4, 'Mercy Miraj', 'Sunday, Nov 22, 2026', 'completed'),
-      (5, 'Ann Murimi', 'Sunday, Nov 29, 2026', 'completed'),
-      (6, 'Shirleen Wambui', 'Sunday, Dec 6, 2026', 'pending'),
-      (7, 'Simon Maina', 'Sunday, Dec 13, 2026', 'pending'),
-      (8, 'Lydiah Muchira', 'Sunday, Dec 20, 2026', 'pending'),
-      (9, 'Mercy Wanjiku', 'Sunday, Dec 27, 2026', 'pending'),
-      (10, 'Maureen Wambui', 'Sunday, Jan 3, 2027', 'pending'),
+      (1, 'Vivian Nyaga', date(2026, 11, 1)),
+      (2, 'Purity Gicovi', date(2026, 11, 8)),
+      (3, 'Mukiti Ann', date(2026, 11, 15)),
+      (4, 'Mercy Miraj', date(2026, 11, 22)),
+      (5, 'Ann Murimi', date(2026, 11, 29)),
+      (6, 'Shirleen Wambui', date(2026, 12, 6)),
+      (7, 'Simon Maina', date(2026, 12, 13)),
+      (8, 'Lydiah Muchira', date(2026, 12, 20)),
+      (9, 'Mercy Wanjiku', date(2026, 12, 27)),
+      (10, 'Maureen Wambui', date(2027, 1, 3)),
   ]
 
-  for order, name, date_str, status in preplanned_schedule:
+  for order, name, payout_dt in preplanned_schedule:
+    status = 'completed' if today >= payout_dt else 'pending'
+    date_str = (
+        f"Sunday, {payout_dt.strftime('%b')} {payout_dt.day}, {payout_dt.year}"
+    )
+
     user = db.execute(
         'SELECT id FROM users WHERE full_name LIKE ?', (f'%{name}%',)
     ).fetchone()
@@ -373,7 +394,7 @@ def admin_mark_paid(user_id):
     flash('Unauthorized action.', 'danger')
     return redirect(url_for('dashboard'))
 
-  current_week = 'Week of Nov 9 - Nov 15, 2026'
+  current_week = get_current_week_label()
   db = get_db()
 
   existing = db.execute(
@@ -401,7 +422,7 @@ def admin_mark_unpaid(user_id):
     flash('Unauthorized action.', 'danger')
     return redirect(url_for('dashboard'))
 
-  current_week = 'Week of Nov 9 - Nov 15, 2026'
+  current_week = get_current_week_label()
   db = get_db()
 
   db.execute(
@@ -435,7 +456,7 @@ def dashboard():
     session['role'] = current_user['role']
     session.modified = True
 
-  current_week = 'Week of Nov 9 - Nov 15, 2026'
+  current_week = get_current_week_label()
 
   members = db.execute(
       """
